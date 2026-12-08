@@ -296,9 +296,10 @@ if (fs.existsSync(FRONTEND_BUILD)) {
   app.get(/^\/(?!api\/|health).*/, (req, res) => res.sendFile(path.join(FRONTEND_BUILD, 'index.html')));
 }
 
-// Bind strictly to 127.0.0.1 (localhost only) so nothing on the Wi-Fi/network can reach J.A.R.V.I.S.
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`[J.A.R.V.I.S. Core] Running on http://127.0.0.1:${PORT} (localhost-only)`);
+// Bind to 127.0.0.1 by default, or HOST=0.0.0.0 when linking from mobile APK over LAN
+const HOST = process.env.HOST || '127.0.0.1';
+app.listen(PORT, HOST, () => {
+  console.log(`[J.A.R.V.I.S. Core] Running on http://${HOST}:${PORT}`);
   console.log(`[J.A.R.V.I.S. Core] Dedicated Model: ${FISH_JARVIS_MODEL_ID}`);
   console.log(`[J.A.R.V.I.S. Core] Windows OS Action Suite Engaged`);
 });

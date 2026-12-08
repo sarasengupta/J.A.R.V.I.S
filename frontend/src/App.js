@@ -18,6 +18,13 @@ import {
   detectUserEmotion,
   EMOTION_PROFILES
 } from './services/emotionService';
+import {
+  isNativeMobile,
+  startNativeSpeechLoop,
+  stopNativeSpeechLoop,
+  getBackendBaseUrl,
+  setBackendBaseUrl
+} from './services/mobileBridge';
 
 function App() {
   const [systemTime, setSystemTime] = useState(new Date().toLocaleTimeString());
@@ -40,6 +47,8 @@ function App() {
   const [actionStatus, setActionStatus] = useState(null);
   const [detectedMood, setDetectedMood] = useState(EMOTION_PROFILES.calm);
   const [, setMicPermissionGranted] = useState(false);
+  const [showPcLinkModal, setShowPcLinkModal] = useState(false);
+  const [pcBackendUrl, setPcBackendUrl] = useState(() => getBackendBaseUrl());
 
   // Stable references to prevent component re-render teardowns
   const isAwakeRef = useRef(false);
@@ -369,6 +378,36 @@ function App() {
 
   // Continuous background speech recognition engine with fresh instance creation on restart
   const startSpeechRecognition = useCallback(() => {
+    if (isNativeMobile()) {
+      if (isStartedRef.current) return;
+      isStartedRef.current = true;
+      startNativeSpeechLoop({
+        onStart: () => {
+          lastRecognitionActivityRef.current = Date.now();
+          setIsListening(true);
+          setSpeechError(null);
+        },
+        onPartial: (text) => {
+          lastRecognitionActivityRef.current = Date.now();
+          if (!isJarvisSpeakingRef.current) {
+            handleSpeechStreamRef.current(text, false);
+          }
+        },
+        onFinal: (text) => {
+          lastRecognitionActivityRef.current = Date.now();
+          if (!isJarvisSpeakingRef.current) {
+            handleSpeechStreamRef.current(text, true);
+          }
+        },
+        onError: (msg) => {
+          isStartedRef.current = false;
+          setIsListening(false);
+          setSpeechError(msg);
+        }
+      });
+      return;
+    }
+
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -590,6 +629,7 @@ function App() {
     }, 3000);
 
     const activateBackgroundVoice = () => {
+      if (isNativeMobile()) return;
       if (navigator.sendBeacon) {
         navigator.sendBeacon('http://localhost:3001/api/bg-voice/resume');
       } else {
@@ -598,6 +638,7 @@ function App() {
     };
 
     const pauseBackgroundVoice = () => {
+      if (isNativeMobile()) return;
       if (navigator.sendBeacon) {
         navigator.sendBeacon('http://localhost:3001/api/bg-voice/pause');
       } else {
@@ -661,6 +702,9 @@ function App() {
       clearTimeout(speechDebounceRef.current);
       clearTimeout(speakingFailsafeRef.current);
       if (activeAbortRef.current) activeAbortRef.current();
+      if (isNativeMobile()) {
+        stopNativeSpeechLoop();
+      }
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -724,9 +768,78 @@ function App() {
             <span className={`dot ${isAwake ? 'online' : 'standby'}`}></span>
             <span>{isAwake ? 'SYSTEM: ONLINE' : 'WAKE WORD: STANDBY'}</span>
           </div>
+          {isNativeMobile() && (
+            <button
+              type="button"
+              className="time-pill"
+              style={{ cursor: 'pointer', border: '1px solid rgba(6, 182, 212, 0.45)', background: 'rgba(6, 182, 212, 0.12)', color: '#67e8f9' }}
+              onClick={() => setShowPcLinkModal((v) => !v)}
+            >
+              PC LINK
+            </button>
+          )}
           <div className="time-pill">{systemTime}</div>
         </div>
       </header>
+
+      {showPcLinkModal && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 72,
+            right: 16,
+            zIndex: 50,
+            background: 'rgba(8, 16, 28, 0.96)',
+            border: '1px solid rgba(6, 182, 212, 0.5)',
+            borderRadius: 10,
+            padding: 14,
+            width: 290,
+            color: '#e2e8f0',
+            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.6)'
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6, color: '#67e8f9' }}>
+            PC BACKEND URL (LAN / TUNNEL)
+          </div>
+          <input
+            type="url"
+            value={pcBackendUrl}
+            onChange={(e) => setPcBackendUrl(e.target.value)}
+            placeholder="http://192.168.1.10:3001"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '8px 10px',
+              borderRadius: 6,
+              border: '1px solid rgba(6, 182, 212, 0.35)',
+              background: 'rgba(15, 23, 42, 0.9)',
+              color: '#f8fafc',
+              fontSize: 12,
+              marginBottom: 8
+            }}
+          />
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => setShowPcLinkModal(false)}
+              style={{ padding: '6px 10px', borderRadius: 6, border: 'none', background: '#334155', color: '#e2e8f0', fontSize: 12 }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const saved = setBackendBaseUrl(pcBackendUrl);
+                setPcBackendUrl(saved);
+                setShowPcLinkModal(false);
+              }}
+              style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: '#06b6d4', color: '#08101c', fontWeight: 700, fontSize: 12 }}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Overlay */}
       <main className="hud-main-content">

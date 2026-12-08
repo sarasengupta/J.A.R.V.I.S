@@ -1,7 +1,7 @@
+import { getBackendBaseUrl, isNativeMobile } from './mobileBridge';
+
 // J.A.R.V.I.S. Dedicated Voice Synthesis Engine
 // Dedicated Model: Fish Audio Custom Clone (d53e83181bdf4d219a17de7b9fc4984c)
-
-const NEURAL_TTS_BACKEND = 'http://localhost:3001/api/tts';
 
 let currentAudio = null;
 let cachedVoices = [];
@@ -103,12 +103,18 @@ export async function speakWithProfile(text, arg2, arg3, arg4) {
     return;
   }
 
-  // Synthesize via Fish Audio Cloned Model on local backend
+  const backendUrl = getBackendBaseUrl();
+  if (isNativeMobile() && (backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1'))) {
+    fallbackToBrowserSynth(clean, onStart, onEnd);
+    return;
+  }
+
+  // Synthesize via Fish Audio Cloned Model on local/linked backend
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-    const res = await fetch(NEURAL_TTS_BACKEND, {
+    const res = await fetch(`${backendUrl}/api/tts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

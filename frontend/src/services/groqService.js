@@ -1,8 +1,8 @@
+import { executeMobileAction, getBackendBaseUrl, isNativeMobile } from './mobileBridge';
+
 // Groq LLM High-Speed Inference Service & Windows OS Bridge
 const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY || '';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const BACKEND_ACTION_URL = 'http://localhost:3001/api/action/execute';
-const BACKEND_INTENT_URL = 'http://localhost:3001/api/intent';
 
 // Ultra-fast model tested on Groq LPU with ~80ms latency
 export const PRIMARY_MODEL = 'qwen/qwen3.8-27b';
@@ -48,17 +48,25 @@ Available Actions:
    [[ACTION: {"action": "manage_alarms", "params": {"op": "set" | "disable" | "list", "query": "<alarm time/label or all alarms>"}}]]
 15. Minimize, Maximize, or Restore Any Window / Tab (or J.A.R.V.I.S. itself):
    [[ACTION: {"action": "window_control", "params": {"op": "minimize" | "maximize" | "restore", "target": "<app name, tab, this window, jarvis, or everything>"}}]]
+16. Mobile Device Controls (when running on Android phone):
+   - Dial a number: [[ACTION: {"action": "dial", "params": {"number": "<phone number or empty>"}}]]
+   - Open phone settings: [[ACTION: {"action": "open_settings", "params": {"section": "wifi" | "bluetooth" | "sound" | "display" | "battery" | "main"}}]]
+   - Toggle flashlight: [[ACTION: {"action": "system_control", "params": {"cmd": "flashlight on" | "flashlight off"}}]]
+   - If Sara says "on my PC" / "on my laptop", add "targetDevice": "pc" inside params.
 
 Rules:
 - When performing an action, put the [[ACTION: ...]] tag FIRST, then immediately give your calm, confident confirmation to Sara.
 - If it is a normal conversational question, DO NOT output any [[ACTION: ...]] tag. Just speak naturally.`;
 
 /**
- * Execute a detected OS action on the local backend
+ * Execute a detected OS action on the local backend (or Android device via Capacitor)
  */
 export async function executeOsAction(actionData) {
+  if (isNativeMobile()) {
+    return executeMobileAction(actionData);
+  }
   try {
-    const res = await fetch(BACKEND_ACTION_URL, {
+    const res = await fetch(`${getBackendBaseUrl()}/api/action/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(actionData)
@@ -77,9 +85,13 @@ export async function executeOsAction(actionData) {
  */
 export async function executeLocalIntent(text) {
   try {
+    const backendUrl = getBackendBaseUrl();
+    if (isNativeMobile() && (backendUrl.includes('localhost') || backendUrl.includes('127.0.0.1'))) {
+      return { handled: false };
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(BACKEND_INTENT_URL, {
+    const res = await fetch(`${backendUrl}/api/intent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),

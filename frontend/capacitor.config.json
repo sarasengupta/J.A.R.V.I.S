@@ -1,0 +1,9 @@
+{
+  "appId": "com.sara.jarvis",
+  "appName": "J.A.R.V.I.S",
+  "webDir": "build",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}
