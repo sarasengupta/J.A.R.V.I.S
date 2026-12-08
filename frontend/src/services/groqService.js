@@ -2,7 +2,6 @@
 const GROQ_API_KEY = process.env.REACT_APP_GROQ_API_KEY || '';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const BACKEND_ACTION_URL = 'http://localhost:3001/api/action/execute';
-const BACKEND_INTENT_URL = 'http://localhost:3001/api/intent';
 
 // Ultra-fast model tested on Groq LPU with ~80ms latency
 export const PRIMARY_MODEL = 'qwen/qwen3.8-27b';
@@ -67,29 +66,6 @@ export async function executeOsAction(actionData) {
   } catch (err) {
     console.warn('[Action Execution Failure]', err);
     return { success: false, error: err.message };
-  }
-}
-
-/**
- * Ask the backend's local intent parser to handle the phrase directly
- * ("open spotify", "search youtube for lo-fi"). Returns { handled, message, result }.
- * Resolves to { handled: false } on any failure so the LLM path takes over.
- */
-export async function executeLocalIntent(text) {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(BACKEND_INTENT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    return await res.json();
-  } catch (err) {
-    console.warn('[Local Intent Unavailable]', err.message);
-    return { handled: false };
   }
 }
 
